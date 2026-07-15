@@ -1,0 +1,1266 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-neutral-950 text-neutral-100">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Qaza & Daily Prayer Tracker</title>
+    <meta name="theme-color" content="#10B981">
+    <meta name="description" content="Track and systematically repay missed (Qaza) prayers alongside your daily obligatory prayers.">
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="icon.svg">
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            bg: '#121212',
+                            card: '#1E1E1E',
+                            accent: '#10B981', // Emerald
+                            gold: '#F59E0B'    // Amber
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #121212;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #2E2E2E;
+            border-radius: 3px;
+        }
+        button:focus-visible,
+        input:focus-visible,
+        select:focus-visible,
+        label:focus-within {
+            outline: 2px solid #10B981;
+            outline-offset: 2px;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.001ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.001ms !important;
+                scroll-behavior: auto !important;
+            }
+        }
+    </style>
+</head>
+<body class="h-full flex flex-col justify-between">
+
+    <!-- LOADING SCREEN (prevents flashing placeholder data before state is decided) -->
+    <div id="loading-screen" class="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950">
+        <div class="w-8 h-8 border-2 border-neutral-700 border-t-brand-accent rounded-full animate-spin" role="status" aria-label="Loading"></div>
+    </div>
+
+    <!-- SETUP SCREEN -->
+    <div id="setup-screen" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-neutral-950 p-4 overflow-y-auto">
+        <div class="w-full max-w-md bg-brand-card border border-neutral-800 rounded-xl p-6 shadow-2xl space-y-6">
+            <div class="space-y-2 text-center">
+                <h1 class="text-2xl font-bold text-brand-accent">Qaza Tracker Setup</h1>
+                <p class="text-xs text-neutral-400">Initialize your starting historical debt. Defaults are set to your calculated 2,860 days.</p>
+            </div>
+
+            <div class="space-y-4">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label for="init-fajr" class="block text-xs font-semibold uppercase text-neutral-400 mb-1">Fajr</label>
+                        <input type="number" min="0" step="1" id="init-fajr" value="2860" class="w-full bg-neutral-900 border border-neutral-800 rounded px-3 py-2 text-sm text-neutral-100 focus:outline-none focus:border-brand-accent">
+                    </div>
+                    <div>
+                        <label for="init-zuhr" class="block text-xs font-semibold uppercase text-neutral-400 mb-1">Zuhr</label>
+                        <input type="number" min="0" step="1" id="init-zuhr" value="2860" class="w-full bg-neutral-900 border border-neutral-800 rounded px-3 py-2 text-sm text-neutral-100 focus:outline-none focus:border-brand-accent">
+                    </div>
+                    <div>
+                        <label for="init-asr" class="block text-xs font-semibold uppercase text-neutral-400 mb-1">Asr</label>
+                        <input type="number" min="0" step="1" id="init-asr" value="2860" class="w-full bg-neutral-900 border border-neutral-800 rounded px-3 py-2 text-sm text-neutral-100 focus:outline-none focus:border-brand-accent">
+                    </div>
+                    <div>
+                        <label for="init-maghrib" class="block text-xs font-semibold uppercase text-neutral-400 mb-1">Maghrib</label>
+                        <input type="number" min="0" step="1" id="init-maghrib" value="2860" class="w-full bg-neutral-900 border border-neutral-800 rounded px-3 py-2 text-sm text-neutral-100 focus:outline-none focus:border-brand-accent">
+                    </div>
+                    <div>
+                        <label for="init-isha" class="block text-xs font-semibold uppercase text-neutral-400 mb-1">Isha</label>
+                        <input type="number" min="0" step="1" id="init-isha" value="2860" class="w-full bg-neutral-900 border border-neutral-800 rounded px-3 py-2 text-sm text-neutral-100 focus:outline-none focus:border-brand-accent">
+                    </div>
+                    <div>
+                        <label for="init-witr" class="block text-xs font-semibold uppercase text-neutral-400 mb-1">Witr</label>
+                        <input type="number" min="0" step="1" id="init-witr" value="2860" class="w-full bg-neutral-900 border border-neutral-800 rounded px-3 py-2 text-sm text-neutral-100 focus:outline-none focus:border-brand-accent">
+                    </div>
+                </div>
+
+                <p id="setup-error" class="hidden text-xs text-red-400" role="alert"></p>
+
+                <button onclick="initializeState()" class="w-full bg-brand-accent hover:bg-emerald-600 text-neutral-950 font-bold py-3 rounded-lg transition text-sm uppercase tracking-wider">
+                    Initialize Tracker
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN APP SCREEN -->
+    <div id="app-screen" class="hidden flex-grow flex flex-col pb-8">
+        <!-- HEADER / PERFORMANCE STATS -->
+        <header class="bg-brand-card border-b border-neutral-800 py-6 px-4 md:px-8">
+            <div class="max-w-4xl mx-auto flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+                <div>
+                    <h1 class="text-xl font-bold tracking-tight">Qaza & Daily Prayer Tracker</h1>
+                    <p class="text-xs text-neutral-400">Systematic Legal Debt Repayment</p>
+                </div>
+
+                <!-- Performance metrics segment -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 divide-x divide-neutral-800 gap-y-4 bg-neutral-900 p-4 rounded-lg border border-neutral-800 w-full md:w-auto">
+                    <div class="px-3 first:pl-0">
+                        <div class="text-[10px] font-bold uppercase text-neutral-500">Qaza Days Left</div>
+                        <div id="metric-days-remaining" class="text-xl font-black text-brand-gold">0</div>
+                    </div>
+                    <div class="px-3">
+                        <div class="text-[10px] font-bold uppercase text-neutral-500">Qaza Velocity</div>
+                        <div id="metric-velocity" class="text-xs font-semibold text-neutral-200">0.0 Days/Day</div>
+                    </div>
+                    <div class="px-3">
+                        <div class="text-[10px] font-bold uppercase text-neutral-500">Today's Progress</div>
+                        <div id="metric-today-progress" class="text-xs font-semibold text-brand-accent">0 / 6 (0%)</div>
+                    </div>
+                    <div class="px-3">
+                        <div class="text-[10px] font-bold uppercase text-neutral-500">Streak</div>
+                        <div id="metric-streak" class="text-xs font-semibold text-neutral-200">&mdash;</div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- MAIN CONTAINER -->
+        <main class="max-w-4xl mx-auto px-4 md:px-8 py-6 space-y-8 w-full flex-grow">
+
+            <!-- CELEBRATION BANNER (shown when all Qaza debt is cleared) -->
+            <div id="celebration-banner" class="hidden bg-gradient-to-r from-brand-accent/20 to-brand-gold/20 border border-brand-accent rounded-xl p-4 text-center">
+                <p class="text-sm font-bold text-brand-accent">🎉 Alhamdulillah! You've cleared your entire Qaza debt.</p>
+                <p class="text-xs text-neutral-400 mt-1">Keep maintaining your daily prayers to stay debt-free.</p>
+            </div>
+
+            <!-- SECTION 1: TODAY'S CURRENT PRAYER CHECKLIST -->
+            <section class="bg-brand-card border border-neutral-800 rounded-xl p-5 space-y-4">
+                <div class="flex items-center justify-between gap-3">
+                    <h2 class="text-sm font-bold uppercase tracking-wider text-brand-accent flex items-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+                        Today's Obligatory Prayers
+                    </h2>
+                    <div class="text-right">
+                        <span id="current-date-label" class="text-xs font-medium text-neutral-400 block">-- -- ----</span>
+                        <span id="current-date-hijri" class="text-[10px] text-neutral-600 block"></span>
+                    </div>
+                </div>
+                <div class="grid grid-cols-3 md:grid-cols-6 gap-3">
+                    <button onclick="toggleTodayPrayer('fajr')" id="btn-today-fajr" aria-pressed="false" aria-label="Toggle Fajr prayer completed for today" class="flex flex-col items-center justify-center p-3 rounded-lg border border-neutral-800 bg-neutral-900 transition-all active:scale-95">
+                        <span class="text-xs font-bold uppercase text-neutral-400">Fajr</span>
+                    </button>
+                    <button onclick="toggleTodayPrayer('zuhr')" id="btn-today-zuhr" aria-pressed="false" aria-label="Toggle Zuhr prayer completed for today" class="flex flex-col items-center justify-center p-3 rounded-lg border border-neutral-800 bg-neutral-900 transition-all active:scale-95">
+                        <span class="text-xs font-bold uppercase text-neutral-400">Zuhr</span>
+                    </button>
+                    <button onclick="toggleTodayPrayer('asr')" id="btn-today-asr" aria-pressed="false" aria-label="Toggle Asr prayer completed for today" class="flex flex-col items-center justify-center p-3 rounded-lg border border-neutral-800 bg-neutral-900 transition-all active:scale-95">
+                        <span class="text-xs font-bold uppercase text-neutral-400">Asr</span>
+                    </button>
+                    <button onclick="toggleTodayPrayer('maghrib')" id="btn-today-maghrib" aria-pressed="false" aria-label="Toggle Maghrib prayer completed for today" class="flex flex-col items-center justify-center p-3 rounded-lg border border-neutral-800 bg-neutral-900 transition-all active:scale-95">
+                        <span class="text-xs font-bold uppercase text-neutral-400">Maghrib</span>
+                    </button>
+                    <button onclick="toggleTodayPrayer('isha')" id="btn-today-isha" aria-pressed="false" aria-label="Toggle Isha prayer completed for today" class="flex flex-col items-center justify-center p-3 rounded-lg border border-neutral-800 bg-neutral-900 transition-all active:scale-95">
+                        <span class="text-xs font-bold uppercase text-neutral-400">Isha</span>
+                    </button>
+                    <button onclick="toggleTodayPrayer('witr')" id="btn-today-witr" aria-pressed="false" aria-label="Toggle Witr prayer completed for today" class="flex flex-col items-center justify-center p-3 rounded-lg border border-neutral-800 bg-neutral-900 transition-all active:scale-95">
+                        <span class="text-xs font-bold uppercase text-neutral-400">Witr</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- SECTION 2: QAZA DEBT SECTION -->
+            <section class="space-y-4">
+                <!-- Header Actions & Multiplier -->
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                    <h2 class="text-sm font-bold uppercase tracking-wider text-brand-gold flex items-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        Historical Qaza Debt
+                    </h2>
+
+                    <div class="flex items-center gap-4 flex-wrap">
+                        <!-- Multiplier Toggle -->
+                        <div class="flex items-center bg-neutral-900 rounded-lg p-1 border border-neutral-800">
+                            <span class="text-xs font-semibold text-neutral-400 px-2">Batch Multiplier:</span>
+                            <div class="flex gap-1 items-center">
+                                <button onclick="setMultiplier(1)" id="mult-1" aria-pressed="true" class="px-2 py-1 text-xs font-bold rounded bg-brand-accent text-neutral-950">1x</button>
+                                <button onclick="setMultiplier(2)" id="mult-2" aria-pressed="false" class="px-2 py-1 text-xs font-bold rounded hover:bg-neutral-800">2x</button>
+                                <button onclick="setMultiplier(3)" id="mult-3" aria-pressed="false" class="px-2 py-1 text-xs font-bold rounded hover:bg-neutral-800">3x</button>
+                                <button onclick="setMultiplier(5)" id="mult-5" aria-pressed="false" class="px-2 py-1 text-xs font-bold rounded hover:bg-neutral-800">5x</button>
+                                <input type="number" id="mult-custom" min="1" step="1" placeholder="#" aria-label="Custom batch multiplier" oninput="setCustomMultiplier(this.value)" class="w-12 ml-1 bg-neutral-950 border border-neutral-800 rounded px-1 py-1 text-xs text-center text-neutral-200 focus:outline-none focus:border-brand-gold">
+                            </div>
+                        </div>
+
+                        <!-- Full Day Dec Button with Safety Confirmation -->
+                        <button onclick="decrementFullDay()" class="bg-neutral-900 border border-neutral-800 hover:border-brand-accent text-neutral-300 hover:text-brand-accent font-bold px-3 py-2 rounded-lg text-xs transition uppercase">
+                            Log Full Day Qaza
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Qaza Cards Grid -->
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <div id="card-fajr" class="relative bg-brand-card border border-neutral-800 rounded-xl p-4 flex flex-col justify-between space-y-4 transition-colors">
+                        <span id="fajr-badge" class="hidden absolute top-3 right-3 text-[9px] font-bold uppercase bg-brand-accent/20 text-brand-accent px-2 py-0.5 rounded-full">Cleared</span>
+                        <div class="flex justify-between items-start pr-14">
+                            <div>
+                                <h3 class="font-bold text-sm text-neutral-200 uppercase">Fajr Qaza</h3>
+                                <span class="text-[10px] text-neutral-400 uppercase">2 Rakat Farz</span>
+                            </div>
+                            <span id="fajr-count" class="text-lg font-black text-neutral-100">0</span>
+                        </div>
+                        <div class="space-y-1">
+                            <div class="w-full bg-neutral-900 rounded-full h-1.5 border border-neutral-800 overflow-hidden">
+                                <div id="fajr-progress" class="bg-brand-accent h-1.5 transition-all duration-300" style="width: 0%"></div>
+                            </div>
+                            <div class="flex justify-end">
+                                <span id="fajr-pct" class="text-[9px] text-neutral-500">0%</span>
+                            </div>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="adjustQaza('fajr', -1)" aria-label="Undo last Fajr Qaza entry" class="flex-grow flex items-center justify-center gap-1 bg-neutral-900 border border-neutral-800 hover:border-brand-accent text-neutral-400 hover:text-brand-accent py-2 rounded text-xs font-bold transition active:scale-95">
+                                <span aria-hidden="true">↺</span> Undo
+                            </button>
+                            <button onclick="adjustQaza('fajr', 1)" aria-label="Mark Fajr Qaza as completed" class="flex-grow bg-brand-accent hover:bg-emerald-600 text-neutral-950 py-2 rounded text-xs font-bold transition active:scale-95">
+                                Completed
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="card-zuhr" class="relative bg-brand-card border border-neutral-800 rounded-xl p-4 flex flex-col justify-between space-y-4 transition-colors">
+                        <span id="zuhr-badge" class="hidden absolute top-3 right-3 text-[9px] font-bold uppercase bg-brand-accent/20 text-brand-accent px-2 py-0.5 rounded-full">Cleared</span>
+                        <div class="flex justify-between items-start pr-14">
+                            <div>
+                                <h3 class="font-bold text-sm text-neutral-200 uppercase">Zuhr Qaza</h3>
+                                <span class="text-[10px] text-neutral-400 uppercase">4 Rakat Farz</span>
+                            </div>
+                            <span id="zuhr-count" class="text-lg font-black text-neutral-100">0</span>
+                        </div>
+                        <div class="space-y-1">
+                            <div class="w-full bg-neutral-900 rounded-full h-1.5 border border-neutral-800 overflow-hidden">
+                                <div id="zuhr-progress" class="bg-brand-accent h-1.5 transition-all duration-300" style="width: 0%"></div>
+                            </div>
+                            <div class="flex justify-end">
+                                <span id="zuhr-pct" class="text-[9px] text-neutral-500">0%</span>
+                            </div>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="adjustQaza('zuhr', -1)" aria-label="Undo last Zuhr Qaza entry" class="flex-grow flex items-center justify-center gap-1 bg-neutral-900 border border-neutral-800 hover:border-brand-accent text-neutral-400 hover:text-brand-accent py-2 rounded text-xs font-bold transition active:scale-95">
+                                <span aria-hidden="true">↺</span> Undo
+                            </button>
+                            <button onclick="adjustQaza('zuhr', 1)" aria-label="Mark Zuhr Qaza as completed" class="flex-grow bg-brand-accent hover:bg-emerald-600 text-neutral-950 py-2 rounded text-xs font-bold transition active:scale-95">
+                                Completed
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="card-asr" class="relative bg-brand-card border border-neutral-800 rounded-xl p-4 flex flex-col justify-between space-y-4 transition-colors">
+                        <span id="asr-badge" class="hidden absolute top-3 right-3 text-[9px] font-bold uppercase bg-brand-accent/20 text-brand-accent px-2 py-0.5 rounded-full">Cleared</span>
+                        <div class="flex justify-between items-start pr-14">
+                            <div>
+                                <h3 class="font-bold text-sm text-neutral-200 uppercase">Asr Qaza</h3>
+                                <span class="text-[10px] text-neutral-400 uppercase">4 Rakat Farz</span>
+                            </div>
+                            <span id="asr-count" class="text-lg font-black text-neutral-100">0</span>
+                        </div>
+                        <div class="space-y-1">
+                            <div class="w-full bg-neutral-900 rounded-full h-1.5 border border-neutral-800 overflow-hidden">
+                                <div id="asr-progress" class="bg-brand-accent h-1.5 transition-all duration-300" style="width: 0%"></div>
+                            </div>
+                            <div class="flex justify-end">
+                                <span id="asr-pct" class="text-[9px] text-neutral-500">0%</span>
+                            </div>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="adjustQaza('asr', -1)" aria-label="Undo last Asr Qaza entry" class="flex-grow flex items-center justify-center gap-1 bg-neutral-900 border border-neutral-800 hover:border-brand-accent text-neutral-400 hover:text-brand-accent py-2 rounded text-xs font-bold transition active:scale-95">
+                                <span aria-hidden="true">↺</span> Undo
+                            </button>
+                            <button onclick="adjustQaza('asr', 1)" aria-label="Mark Asr Qaza as completed" class="flex-grow bg-brand-accent hover:bg-emerald-600 text-neutral-950 py-2 rounded text-xs font-bold transition active:scale-95">
+                                Completed
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="card-maghrib" class="relative bg-brand-card border border-neutral-800 rounded-xl p-4 flex flex-col justify-between space-y-4 transition-colors">
+                        <span id="maghrib-badge" class="hidden absolute top-3 right-3 text-[9px] font-bold uppercase bg-brand-accent/20 text-brand-accent px-2 py-0.5 rounded-full">Cleared</span>
+                        <div class="flex justify-between items-start pr-14">
+                            <div>
+                                <h3 class="font-bold text-sm text-neutral-200 uppercase">Maghrib Qaza</h3>
+                                <span class="text-[10px] text-neutral-400 uppercase">3 Rakat Farz</span>
+                            </div>
+                            <span id="maghrib-count" class="text-lg font-black text-neutral-100">0</span>
+                        </div>
+                        <div class="space-y-1">
+                            <div class="w-full bg-neutral-900 rounded-full h-1.5 border border-neutral-800 overflow-hidden">
+                                <div id="maghrib-progress" class="bg-brand-accent h-1.5 transition-all duration-300" style="width: 0%"></div>
+                            </div>
+                            <div class="flex justify-end">
+                                <span id="maghrib-pct" class="text-[9px] text-neutral-500">0%</span>
+                            </div>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="adjustQaza('maghrib', -1)" aria-label="Undo last Maghrib Qaza entry" class="flex-grow flex items-center justify-center gap-1 bg-neutral-900 border border-neutral-800 hover:border-brand-accent text-neutral-400 hover:text-brand-accent py-2 rounded text-xs font-bold transition active:scale-95">
+                                <span aria-hidden="true">↺</span> Undo
+                            </button>
+                            <button onclick="adjustQaza('maghrib', 1)" aria-label="Mark Maghrib Qaza as completed" class="flex-grow bg-brand-accent hover:bg-emerald-600 text-neutral-950 py-2 rounded text-xs font-bold transition active:scale-95">
+                                Completed
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="card-isha" class="relative bg-brand-card border border-neutral-800 rounded-xl p-4 flex flex-col justify-between space-y-4 transition-colors">
+                        <span id="isha-badge" class="hidden absolute top-3 right-3 text-[9px] font-bold uppercase bg-brand-accent/20 text-brand-accent px-2 py-0.5 rounded-full">Cleared</span>
+                        <div class="flex justify-between items-start pr-14">
+                            <div>
+                                <h3 class="font-bold text-sm text-neutral-200 uppercase">Isha Qaza</h3>
+                                <span class="text-[10px] text-neutral-400 uppercase">4 Rakat Farz</span>
+                            </div>
+                            <span id="isha-count" class="text-lg font-black text-neutral-100">0</span>
+                        </div>
+                        <div class="space-y-1">
+                            <div class="w-full bg-neutral-900 rounded-full h-1.5 border border-neutral-800 overflow-hidden">
+                                <div id="isha-progress" class="bg-brand-accent h-1.5 transition-all duration-300" style="width: 0%"></div>
+                            </div>
+                            <div class="flex justify-end">
+                                <span id="isha-pct" class="text-[9px] text-neutral-500">0%</span>
+                            </div>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="adjustQaza('isha', -1)" aria-label="Undo last Isha Qaza entry" class="flex-grow flex items-center justify-center gap-1 bg-neutral-900 border border-neutral-800 hover:border-brand-accent text-neutral-400 hover:text-brand-accent py-2 rounded text-xs font-bold transition active:scale-95">
+                                <span aria-hidden="true">↺</span> Undo
+                            </button>
+                            <button onclick="adjustQaza('isha', 1)" aria-label="Mark Isha Qaza as completed" class="flex-grow bg-brand-accent hover:bg-emerald-600 text-neutral-950 py-2 rounded text-xs font-bold transition active:scale-95">
+                                Completed
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="card-witr" class="relative bg-brand-card border border-neutral-800 rounded-xl p-4 flex flex-col justify-between space-y-4 transition-colors">
+                        <span id="witr-badge" class="hidden absolute top-3 right-3 text-[9px] font-bold uppercase bg-brand-accent/20 text-brand-accent px-2 py-0.5 rounded-full">Cleared</span>
+                        <div class="flex justify-between items-start pr-14">
+                            <div>
+                                <h3 class="font-bold text-sm text-neutral-200 uppercase">Witr Qaza</h3>
+                                <span class="text-[10px] text-neutral-400 uppercase">3 Rakat Wajib</span>
+                            </div>
+                            <span id="witr-count" class="text-lg font-black text-neutral-100">0</span>
+                        </div>
+                        <div class="space-y-1">
+                            <div class="w-full bg-neutral-900 rounded-full h-1.5 border border-neutral-800 overflow-hidden">
+                                <div id="witr-progress" class="bg-brand-accent h-1.5 transition-all duration-300" style="width: 0%"></div>
+                            </div>
+                            <div class="flex justify-end">
+                                <span id="witr-pct" class="text-[9px] text-neutral-500">0%</span>
+                            </div>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="adjustQaza('witr', -1)" aria-label="Undo last Witr Qaza entry" class="flex-grow flex items-center justify-center gap-1 bg-neutral-900 border border-neutral-800 hover:border-brand-accent text-neutral-400 hover:text-brand-accent py-2 rounded text-xs font-bold transition active:scale-95">
+                                <span aria-hidden="true">↺</span> Undo
+                            </button>
+                            <button onclick="adjustQaza('witr', 1)" aria-label="Mark Witr Qaza as completed" class="flex-grow bg-brand-accent hover:bg-emerald-600 text-neutral-950 py-2 rounded text-xs font-bold transition active:scale-95">
+                                Completed
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- SECTION 3: TRENDS -->
+            <section class="bg-brand-card border border-neutral-800 rounded-xl p-5 space-y-4">
+                <div class="flex items-center justify-between flex-wrap gap-3">
+                    <h2 class="text-sm font-bold uppercase tracking-wider text-neutral-300 flex items-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg>
+                        Qaza Clearance Trend
+                    </h2>
+                    <div class="flex items-center bg-neutral-900 rounded-lg p-1 border border-neutral-800">
+                        <button onclick="setChartRange(7)" id="range-7" aria-pressed="false" class="px-2 py-1 text-xs font-bold rounded hover:bg-neutral-800">7D</button>
+                        <button onclick="setChartRange(14)" id="range-14" aria-pressed="true" class="px-2 py-1 text-xs font-bold rounded bg-brand-accent text-neutral-950">14D</button>
+                        <button onclick="setChartRange(30)" id="range-30" aria-pressed="false" class="px-2 py-1 text-xs font-bold rounded hover:bg-neutral-800">30D</button>
+                    </div>
+                </div>
+                <canvas id="trends-canvas" class="w-full block" style="height:160px;" role="img" aria-label="Bar chart of Qaza prayers cleared per day"></canvas>
+
+                <div class="pt-2 border-t border-neutral-800">
+                    <h3 class="text-xs font-semibold uppercase text-neutral-400 mb-2">Recent Activity</h3>
+                    <div id="history-list"></div>
+                </div>
+            </section>
+
+            <!-- SECTION 4: ANALYTICS -->
+            <section class="bg-brand-card border border-neutral-800 rounded-xl p-5 space-y-4">
+                <h2 class="text-sm font-bold uppercase tracking-wider text-neutral-300 flex items-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+                    Performance Analytics
+                </h2>
+                <div class="bg-neutral-900 rounded-lg p-4 border border-neutral-800">
+                    <p id="projection-statement" class="text-sm leading-relaxed text-neutral-300">
+                        Insufficient activity data logged over the last 7 days to calculate a stable dynamic projection. Log more Qaza sessions to enable predictive analytics.
+                    </p>
+                </div>
+            </section>
+
+            <!-- SECTION 5: SETTINGS & PORTABILITY -->
+            <section class="bg-brand-card border border-neutral-800 rounded-xl p-5 space-y-6">
+                <h2 class="text-sm font-bold uppercase tracking-wider text-neutral-300 flex items-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                    Data Portability & Settings
+                </h2>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <!-- Export Box -->
+                    <div class="space-y-2">
+                        <h3 class="text-xs font-semibold uppercase text-neutral-400">Backup</h3>
+                        <p class="text-[10px] text-neutral-500">Download a backup file to your device, or copy a text string to paste into notes/email.</p>
+                        <div class="flex flex-wrap gap-2">
+                            <button onclick="downloadBackupFile()" class="bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-neutral-300 font-bold px-4 py-2 rounded text-xs transition">
+                                Download Backup File
+                            </button>
+                            <button onclick="copyBackupString()" class="bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-neutral-300 font-bold px-4 py-2 rounded text-xs transition">
+                                Copy Text String
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Import Box -->
+                    <div class="space-y-2">
+                        <h3 class="text-xs font-semibold uppercase text-neutral-400">Restore</h3>
+                        <p class="text-[10px] text-neutral-500">Upload a backup file, or paste a text string, to sync progress.</p>
+                        <div class="flex flex-col gap-2">
+                            <label class="inline-flex w-fit items-center gap-2 bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-brand-gold font-bold px-4 py-2 rounded text-xs transition cursor-pointer">
+                                Choose Backup File
+                                <input type="file" id="import-file" accept="application/json,.json" class="hidden" onchange="importBackupFile(event)">
+                            </label>
+                            <div class="flex gap-2">
+                                <input type="text" id="import-string" placeholder="Or paste text string here..." class="flex-grow bg-neutral-900 border border-neutral-800 rounded px-3 py-2 text-xs text-neutral-300 focus:outline-none focus:border-brand-accent">
+                                <button onclick="importBackup()" class="bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-brand-gold font-bold px-4 py-2 rounded text-xs transition">
+                                    Restore
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pt-4 border-t border-neutral-800 space-y-3">
+                    <h3 class="text-xs font-semibold uppercase text-neutral-400">Reminders</h3>
+                    <p class="text-[10px] text-neutral-500">Get a browser notification if you haven't logged today's prayers by a set time. Only works while this tab is open.</p>
+                    <div class="flex items-center justify-between gap-4 flex-wrap">
+                        <label class="flex items-center gap-2 text-xs text-neutral-300 cursor-pointer">
+                            <input type="checkbox" id="reminder-toggle" onchange="toggleReminders(this)" class="w-4 h-4 accent-brand-accent">
+                            Enable daily reminder
+                        </label>
+                        <select id="reminder-hour" onchange="setReminderHour(this.value)" class="bg-neutral-900 border border-neutral-800 rounded px-2 py-1 text-xs text-neutral-300 focus:outline-none focus:border-brand-accent">
+                            <option value="17">5:00 PM</option>
+                            <option value="18">6:00 PM</option>
+                            <option value="19">7:00 PM</option>
+                            <option value="20" selected>8:00 PM</option>
+                            <option value="21">9:00 PM</option>
+                            <option value="22">10:00 PM</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="pt-4 border-t border-neutral-800 flex justify-end">
+                    <button onclick="resetApplicationData()" class="bg-red-950 hover:bg-red-900 border border-red-900/50 text-red-200 font-bold px-4 py-2 rounded-lg text-xs transition uppercase tracking-wider">
+                        Hard Reset App
+                    </button>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <footer class="bg-brand-card border-t border-neutral-800 py-4 text-center text-[10px] text-neutral-500">
+        <p>Qaza & Daily Prayer Tracker © 2026. This application runs entirely inside your browser's LocalStorage.</p>
+    </footer>
+
+    <!-- CONFIRM MODAL -->
+    <div id="app-modal" class="hidden fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4">
+        <div class="w-full max-w-sm bg-brand-card border border-neutral-800 rounded-xl p-5 space-y-4 shadow-2xl">
+            <p id="modal-message" class="text-sm text-neutral-200 leading-relaxed"></p>
+            <div class="flex gap-3 justify-end">
+                <button id="modal-cancel-btn" class="px-4 py-2 rounded-lg text-xs font-bold uppercase bg-neutral-900 border border-neutral-800 text-neutral-300 hover:border-neutral-700 transition">Cancel</button>
+                <button id="modal-confirm-btn" class="px-4 py-2 rounded-lg text-xs font-bold uppercase bg-red-950 border border-red-900/50 text-red-200 hover:bg-red-900 transition">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOASTS -->
+    <div id="toast-container" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[70] flex flex-col gap-2 items-center w-full px-4 pointer-events-none" aria-live="polite"></div>
+
+    <!-- APP ENGINE JAVASCRIPT -->
+    <script>
+        let state = {
+            initialized: false,
+            initialDebt: { fajr: 0, zuhr: 0, asr: 0, maghrib: 0, isha: 0, witr: 0 },
+            qaza: { fajr: 0, zuhr: 0, asr: 0, maghrib: 0, isha: 0, witr: 0 },
+            today: { fajr: false, zuhr: false, asr: false, maghrib: false, isha: false, witr: false },
+            lastActiveDate: null,
+            history: [],
+            actionStack: { fajr: [], zuhr: [], asr: [], maghrib: [], isha: [], witr: [] },
+            settings: { remindersEnabled: false, reminderHour: 20, lastReminderDate: null }
+        };
+
+        let currentMultiplier = 1;
+        let chartRangeDays = 14;
+        const PRAYER_KEYS = ['fajr', 'zuhr', 'asr', 'maghrib', 'isha', 'witr'];
+
+        window.onload = function () {
+            loadState();
+            setLocalDateLabel();
+            setHijriDateLabel();
+            checkAndFireReminder();
+            setInterval(checkAndFireReminder, 30 * 60 * 1000);
+            if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+                navigator.serviceWorker.register('sw.js').catch(function () {});
+            }
+        };
+
+        window.addEventListener('resize', function () {
+            if (state.initialized) renderTrendsChart();
+        });
+
+        function setLocalDateLabel() {
+            const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+            const todayStr = new Date().toLocaleDateString('en-US', options);
+            document.getElementById('current-date-label').innerText = todayStr;
+        }
+
+        function setHijriDateLabel() {
+            const el = document.getElementById('current-date-hijri');
+            if (!el) return;
+            try {
+                const fmt = new Intl.DateTimeFormat('en-TN-u-ca-islamic', { day: 'numeric', month: 'long', year: 'numeric' });
+                el.innerText = fmt.format(new Date()) + ' AH (approx.)';
+            } catch (e) {
+                el.style.display = 'none';
+            }
+        }
+
+        // ---------- STATE PERSISTENCE ----------
+
+        function saveState() {
+            try {
+                localStorage.setItem('qaza_tracker_state', JSON.stringify(state));
+                renderApp();
+            } catch (e) {
+                console.error('Local Storage Save Failed: ', e);
+                showToast('Could not save progress — storage may be full or disabled.', 'error');
+            }
+        }
+
+        function loadState() {
+            try {
+                const stored = localStorage.getItem('qaza_tracker_state');
+                if (stored) {
+                    state = JSON.parse(stored);
+                    migrateState();
+                    runMidnightRollOver();
+                    document.getElementById('app-screen').classList.remove('hidden');
+                } else {
+                    document.getElementById('setup-screen').classList.remove('hidden');
+                }
+            } catch (e) {
+                console.error('Local Storage Load Failed: ', e);
+                document.getElementById('setup-screen').classList.remove('hidden');
+            }
+            document.getElementById('loading-screen').classList.add('hidden');
+            renderApp();
+        }
+
+        // Fills in any fields missing from state saved by an older version of the app.
+        function migrateState() {
+            if (!state.today) state.today = {};
+            if (!state.qaza) state.qaza = {};
+            if (!state.initialDebt) state.initialDebt = {};
+            PRAYER_KEYS.forEach(function (k) {
+                if (typeof state.today[k] === 'undefined') state.today[k] = false;
+                if (typeof state.qaza[k] === 'undefined') state.qaza[k] = 0;
+                if (typeof state.initialDebt[k] === 'undefined') state.initialDebt[k] = 0;
+            });
+            if (!state.settings) state.settings = {};
+            if (typeof state.settings.remindersEnabled === 'undefined') state.settings.remindersEnabled = false;
+            if (typeof state.settings.reminderHour === 'undefined') state.settings.reminderHour = 20;
+            if (typeof state.settings.lastReminderDate === 'undefined') state.settings.lastReminderDate = null;
+            if (!state.actionStack) state.actionStack = {};
+            PRAYER_KEYS.forEach(function (k) {
+                if (!Array.isArray(state.actionStack[k])) state.actionStack[k] = [];
+            });
+            if (!Array.isArray(state.history)) state.history = [];
+            state.history.forEach(function (h) {
+                if (typeof h.allCompleted === 'undefined') h.allCompleted = null;
+                if (typeof h.prayersCleared === 'undefined') h.prayersCleared = 0;
+            });
+        }
+
+        function initializeState() {
+            let hasError = false;
+            const debt = {};
+            PRAYER_KEYS.forEach(function (f) {
+                const input = document.getElementById('init-' + f);
+                const v = parseInt(input.value);
+                if (isNaN(v) || v < 0) {
+                    hasError = true;
+                    input.classList.add('border-red-500');
+                } else {
+                    input.classList.remove('border-red-500');
+                }
+                debt[f] = (isNaN(v) || v < 0) ? 0 : v;
+            });
+
+            const errorEl = document.getElementById('setup-error');
+            if (hasError) {
+                errorEl.textContent = 'Please enter valid non-negative whole numbers for all fields.';
+                errorEl.classList.remove('hidden');
+                return;
+            }
+            errorEl.classList.add('hidden');
+
+            state.initialDebt = debt;
+            state.qaza = Object.assign({}, debt);
+            state.today = { fajr: false, zuhr: false, asr: false, maghrib: false, isha: false, witr: false };
+            state.lastActiveDate = getLocalDateString(new Date());
+            state.initialized = true;
+            state.history = [];
+            state.actionStack = { fajr: [], zuhr: [], asr: [], maghrib: [], isha: [], witr: [] };
+            state.settings = { remindersEnabled: false, reminderHour: 20, lastReminderDate: null };
+
+            document.getElementById('setup-screen').classList.add('hidden');
+            document.getElementById('app-screen').classList.remove('hidden');
+            saveState();
+            showToast('Tracker initialized. Bismillah — let\'s get started.', 'success');
+        }
+
+        // ---------- DATE / ROLLOVER LOGIC ----------
+
+        function getLocalDateString(date) {
+            const offset = date.getTimezoneOffset();
+            const localDate = new Date(date.getTime() - (offset * 60 * 1000));
+            return localDate.toISOString().split('T')[0];
+        }
+
+        function getDaysBetween(date1, date2) {
+            const d1 = new Date(date1);
+            const d2 = new Date(date2);
+            d1.setHours(0, 0, 0, 0);
+            d2.setHours(0, 0, 0, 0);
+            return Math.floor((d2 - d1) / (1000 * 60 * 60 * 24));
+        }
+
+        function runMidnightRollOver() {
+            if (!state.initialized || !state.lastActiveDate) return;
+
+            const todayStr = getLocalDateString(new Date());
+            const daysDiff = getDaysBetween(state.lastActiveDate, todayStr);
+
+            if (daysDiff > 0) {
+                const allCompletedYesterday = PRAYER_KEYS.every(function (k) { return state.today[k] === true; });
+                recordDailyCompletion(state.lastActiveDate, allCompletedYesterday);
+
+                // Roll over previous day: any unchecked prayer becomes a new Qaza debt
+                for (let key in state.today) {
+                    if (!state.today[key]) {
+                        state.qaza[key] += 1;
+                    }
+                }
+
+                // Fill historical gaps if the app wasn't opened for multiple days
+                if (daysDiff > 1) {
+                    const missedInBetween = daysDiff - 1;
+                    for (let key in state.qaza) {
+                        state.qaza[key] += missedInBetween;
+                    }
+                    for (let i = 1; i < daysDiff; i++) {
+                        const d = new Date(state.lastActiveDate + 'T00:00:00');
+                        d.setDate(d.getDate() + i);
+                        recordDailyCompletion(getLocalDateString(d), false);
+                    }
+                }
+
+                state.today = { fajr: false, zuhr: false, asr: false, maghrib: false, isha: false, witr: false };
+                state.lastActiveDate = todayStr;
+                saveState();
+            }
+        }
+
+        function recordDailyCompletion(dateStr, completed) {
+            let entry = state.history.find(function (h) { return h.date === dateStr; });
+            if (!entry) {
+                entry = { date: dateStr, prayersCleared: 0, allCompleted: completed };
+                state.history.push(entry);
+            } else {
+                entry.allCompleted = completed;
+            }
+        }
+
+        function computeStreak() {
+            let streak = 0;
+            const allTodayDone = PRAYER_KEYS.every(function (k) { return state.today[k] === true; });
+            if (allTodayDone) streak++;
+
+            let cursor = new Date();
+            cursor.setDate(cursor.getDate() - 1);
+            while (true) {
+                const dStr = getLocalDateString(cursor);
+                const entry = state.history.find(function (h) { return h.date === dStr; });
+                if (entry && entry.allCompleted === true) {
+                    streak++;
+                    cursor.setDate(cursor.getDate() - 1);
+                } else {
+                    break;
+                }
+            }
+            return streak;
+        }
+
+        // ---------- TODAY CHECKLIST ----------
+
+        function toggleTodayPrayer(prayer) {
+            state.today[prayer] = !state.today[prayer];
+            saveState();
+        }
+
+        // ---------- MULTIPLIER ----------
+
+        function setMultiplier(val) {
+            currentMultiplier = val;
+            [1, 2, 3, 5].forEach(function (num) {
+                const btn = document.getElementById('mult-' + num);
+                const active = num === val;
+                btn.className = active
+                    ? 'px-2 py-1 text-xs font-bold rounded bg-brand-accent text-neutral-950'
+                    : 'px-2 py-1 text-xs font-bold rounded hover:bg-neutral-800';
+                btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+            });
+            const customInput = document.getElementById('mult-custom');
+            if (customInput) {
+                customInput.value = '';
+                customInput.classList.remove('border-brand-gold', 'text-brand-gold');
+                customInput.classList.add('border-neutral-800');
+            }
+        }
+
+        function setCustomMultiplier(val) {
+            const num = parseInt(val);
+            if (isNaN(num) || num < 1) return;
+            currentMultiplier = num;
+            [1, 2, 3, 5].forEach(function (preset) {
+                const btn = document.getElementById('mult-' + preset);
+                btn.className = 'px-2 py-1 text-xs font-bold rounded hover:bg-neutral-800';
+                btn.setAttribute('aria-pressed', 'false');
+            });
+            const customInput = document.getElementById('mult-custom');
+            customInput.classList.add('border-brand-gold', 'text-brand-gold');
+            customInput.classList.remove('border-neutral-800');
+        }
+
+        // ---------- QAZA ADJUSTMENTS ----------
+
+        function pushAction(key, step) {
+            if (!state.actionStack[key]) state.actionStack[key] = [];
+            state.actionStack[key].push(step);
+            if (state.actionStack[key].length > 50) state.actionStack[key].shift();
+        }
+
+        function capitalize(s) {
+            return s.charAt(0).toUpperCase() + s.slice(1);
+        }
+
+        function adjustQaza(prayer, direction) {
+            if (direction === 1) {
+                const step = Math.min(currentMultiplier, state.qaza[prayer]);
+                if (step <= 0) {
+                    showToast(capitalize(prayer) + ' Qaza is already fully cleared.', 'info');
+                    return;
+                }
+                state.qaza[prayer] -= step;
+                pushAction(prayer, step);
+                logHistory(step);
+            } else {
+                const stack = state.actionStack[prayer] || [];
+                const step = stack.length ? stack.pop() : currentMultiplier;
+                state.qaza[prayer] += step;
+                logHistory(-step);
+            }
+            saveState();
+        }
+
+        async function decrementFullDay() {
+            const countToDecrement = currentMultiplier;
+            const confirmed = await showConfirm('Decrement all 6 Qaza prayer categories by ' + countToDecrement + ' day(s) each?');
+            if (!confirmed) return;
+
+            let actualTotal = 0;
+            for (let key in state.qaza) {
+                const before = state.qaza[key];
+                const actualStep = Math.min(before, countToDecrement);
+                if (actualStep > 0) {
+                    state.qaza[key] = before - actualStep;
+                    pushAction(key, actualStep);
+                    actualTotal += actualStep;
+                }
+            }
+
+            if (actualTotal > 0) {
+                logHistory(actualTotal);
+                showToast('Logged ' + actualTotal + ' Qaza prayers across all categories.', 'success');
+            } else {
+                showToast('Nothing to log — all categories are already cleared.', 'info');
+            }
+            saveState();
+        }
+
+        function logHistory(count) {
+            const todayStr = getLocalDateString(new Date());
+            let entry = state.history.find(function (h) { return h.date === todayStr; });
+            if (!entry) {
+                entry = { date: todayStr, prayersCleared: 0, allCompleted: null };
+                state.history.push(entry);
+            }
+            entry.prayersCleared = Math.max(0, entry.prayersCleared + count);
+
+            if (state.history.length > 120) {
+                state.history.sort(function (a, b) { return a.date.localeCompare(b.date); });
+                state.history.shift();
+            }
+        }
+
+        // ---------- RENDERING ----------
+
+        function renderApp() {
+            if (!state.initialized) return;
+
+            // Render Today Checklist
+            let currentDayCheckedCount = 0;
+            for (let key in state.today) {
+                const btn = document.getElementById('btn-today-' + key);
+                if (!btn) continue;
+                const isChecked = state.today[key];
+                if (isChecked) currentDayCheckedCount++;
+                btn.setAttribute('aria-pressed', isChecked ? 'true' : 'false');
+                btn.className = isChecked
+                    ? 'flex flex-col items-center justify-center p-3 rounded-lg border border-brand-accent bg-brand-accent/10 text-brand-accent transition-all active:scale-95'
+                    : 'flex flex-col items-center justify-center p-3 rounded-lg border border-neutral-800 bg-neutral-900 text-neutral-300 hover:border-neutral-700 transition-all active:scale-95';
+            }
+
+            const totalPrayerKeys = Object.keys(state.today).length || 6;
+            const currentDayPct = Math.round((currentDayCheckedCount / totalPrayerKeys) * 100);
+            document.getElementById('metric-today-progress').innerText = currentDayCheckedCount + ' / ' + totalPrayerKeys + ' (' + currentDayPct + '%)';
+
+            // Render Qaza Cards
+            let totalRemainingDaysDecimal = 0;
+            let categoryCount = 0;
+            for (let key in state.qaza) {
+                categoryCount++;
+                const count = state.qaza[key];
+                const countEl = document.getElementById(key + '-count');
+                if (countEl) countEl.innerText = count.toLocaleString();
+                totalRemainingDaysDecimal += count;
+
+                const initial = state.initialDebt[key] || 0;
+                const completed = Math.max(0, initial - count);
+                const pct = initial > 0 ? (completed / initial) * 100 : (count === 0 ? 100 : 0);
+                const clampedPct = Math.min(100, Math.max(0, pct));
+                const progressEl = document.getElementById(key + '-progress');
+                if (progressEl) progressEl.style.width = clampedPct + '%';
+                const pctLabelEl = document.getElementById(key + '-pct');
+                if (pctLabelEl) pctLabelEl.innerText = Math.round(clampedPct) + '%';
+
+                const badgeEl = document.getElementById(key + '-badge');
+                const cardEl = document.getElementById('card-' + key);
+                if (badgeEl && cardEl) {
+                    if (count === 0) {
+                        badgeEl.classList.remove('hidden');
+                        cardEl.classList.add('border-brand-accent/50');
+                    } else {
+                        badgeEl.classList.add('hidden');
+                        cardEl.classList.remove('border-brand-accent/50');
+                    }
+                }
+            }
+
+            const trueRemainingDays = (totalRemainingDaysDecimal / (categoryCount || 6)).toFixed(1);
+            document.getElementById('metric-days-remaining').innerText = parseFloat(trueRemainingDays).toLocaleString();
+
+            // Celebration banner
+            const banner = document.getElementById('celebration-banner');
+            if (banner) {
+                const hasAnyDebtConfigured = Object.values(state.initialDebt || {}).some(function (v) { return v > 0; });
+                if (hasAnyDebtConfigured && totalRemainingDaysDecimal === 0) {
+                    banner.classList.remove('hidden');
+                } else {
+                    banner.classList.add('hidden');
+                }
+            }
+
+            // Streak
+            const streak = computeStreak();
+            const streakEl = document.getElementById('metric-streak');
+            if (streakEl) streakEl.innerText = streak > 0 ? ('🔥 ' + streak + ' day' + (streak === 1 ? '' : 's')) : '—';
+
+            // Reminder settings sync
+            const reminderToggle = document.getElementById('reminder-toggle');
+            if (reminderToggle) reminderToggle.checked = !!(state.settings && state.settings.remindersEnabled);
+            const reminderHourSelect = document.getElementById('reminder-hour');
+            if (reminderHourSelect && state.settings) reminderHourSelect.value = state.settings.reminderHour;
+
+            calculateAndRenderVelocityAndProjections(totalRemainingDaysDecimal);
+            try { renderTrendsChart(); } catch (e) { console.error('Trend chart render failed:', e); }
+            try { renderHistoryList(); } catch (e) { console.error('History list render failed:', e); }
+        }
+
+        function calculateAndRenderVelocityAndProjections(totalRemainingPrays) {
+            const past7Days = [];
+            for (let i = 0; i < 7; i++) {
+                const d = new Date();
+                d.setDate(d.getDate() - i);
+                past7Days.push(getLocalDateString(d));
+            }
+
+            let totalClearedLast7Days = 0;
+            state.history.forEach(function (item) {
+                if (past7Days.includes(item.date)) {
+                    totalClearedLast7Days += item.prayersCleared;
+                }
+            });
+
+            const averagePrayersPerDay = totalClearedLast7Days / 7;
+            const velocityDaysPerDay = (averagePrayersPerDay / 6).toFixed(2);
+
+            document.getElementById('metric-velocity').innerText = velocityDaysPerDay + ' Days/Day';
+
+            const statementBox = document.getElementById('projection-statement');
+            if (velocityDaysPerDay > 0) {
+                const daysLeft = totalRemainingPrays / averagePrayersPerDay;
+                const completionDate = new Date();
+                completionDate.setDate(completionDate.getDate() + daysLeft);
+
+                const options = { year: 'numeric', month: 'long', day: 'numeric' };
+                const formattedDate = completionDate.toLocaleDateString('en-US', options);
+                const yearsRemaining = daysLeft / 365;
+
+                if (yearsRemaining > 15) {
+                    statementBox.innerHTML = 'At your active performance velocity over the last 7 days (<span class="text-brand-gold font-bold">' + velocityDaysPerDay + ' Qaza Days/day</span>), your projected completion date is <span class="text-red-400 font-bold">' + formattedDate + '</span>. <br><span class="text-neutral-400 block mt-2">Warning: This pace is too slow to clear your debt within a realistic timeframe. Increase your daily Qaza volume to shorten this timeline.</span>';
+                } else {
+                    statementBox.innerHTML = 'At your active performance velocity over the last 7 days (<span class="text-brand-accent font-bold">' + velocityDaysPerDay + ' Qaza Days/day</span>), you are on track to completely discharge your remaining legal debt on <span class="text-brand-gold font-bold">' + formattedDate + '</span>. Keep this consistency.';
+                }
+            } else {
+                statementBox.innerHTML = 'No active Qaza logging recorded over the last 7 days. Your dynamic timeline projection will recalculate automatically when you begin systematically resolving your debt counters.';
+            }
+        }
+
+        // ---------- TRENDS CHART ----------
+
+        function setChartRange(days) {
+            chartRangeDays = days;
+            [7, 14, 30].forEach(function (d) {
+                const btn = document.getElementById('range-' + d);
+                if (!btn) return;
+                const active = d === days;
+                btn.className = active
+                    ? 'px-2 py-1 text-xs font-bold rounded bg-brand-accent text-neutral-950'
+                    : 'px-2 py-1 text-xs font-bold rounded hover:bg-neutral-800';
+                btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+            });
+            renderTrendsChart();
+        }
+
+        function renderTrendsChart() {
+            if (!state.initialized) return;
+            const canvas = document.getElementById('trends-canvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext && canvas.getContext('2d');
+            if (!ctx) return;
+            const dpr = window.devicePixelRatio || 1;
+            const cssWidth = canvas.clientWidth || (canvas.parentElement ? canvas.parentElement.clientWidth : 300);
+            const cssHeight = 160;
+
+            canvas.width = Math.max(1, cssWidth * dpr);
+            canvas.height = Math.max(1, cssHeight * dpr);
+            canvas.style.height = cssHeight + 'px';
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.scale(dpr, dpr);
+            ctx.clearRect(0, 0, cssWidth, cssHeight);
+
+            const days = [];
+            for (let i = chartRangeDays - 1; i >= 0; i--) {
+                const d = new Date();
+                d.setDate(d.getDate() - i);
+                const dateStr = getLocalDateString(d);
+                const entry = state.history.find(function (h) { return h.date === dateStr; });
+                days.push({ date: dateStr, value: entry ? entry.prayersCleared : 0 });
+            }
+            const maxVal = Math.max(1, Math.max.apply(null, days.map(function (d) { return d.value; })));
+
+            const paddingLeft = 26;
+            const paddingBottom = 18;
+            const paddingTop = 10;
+            const paddingRight = 6;
+            const chartW = Math.max(1, cssWidth - paddingLeft - paddingRight);
+            const chartH = cssHeight - paddingBottom - paddingTop;
+            const barGap = 4;
+
+            // Gridlines
+            ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+            ctx.lineWidth = 1;
+            for (let g = 0; g <= 2; g++) {
+                const y = paddingTop + chartH - (chartH * (g / 2));
+                ctx.beginPath();
+                ctx.moveTo(paddingLeft, y);
+                ctx.lineTo(cssWidth - paddingRight, y);
+                ctx.stroke();
+            }
+
+            // Bars
+            const slot = chartW / days.length;
+            days.forEach(function (d, i) {
+                const x = paddingLeft + i * slot + barGap / 2;
+                const w = Math.max(1, slot - barGap);
+                const h = Math.max(0, (d.value / maxVal) * chartH);
+                const y = paddingTop + chartH - h;
+                ctx.fillStyle = d.value > 0 ? '#10B981' : 'rgba(255,255,255,0.06)';
+                if (h < 4) {
+                    ctx.fillRect(x, y, w, Math.max(h, 1));
+                } else {
+                    const r = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(x, y + r);
+                    ctx.arcTo(x, y, x + r, y, r);
+                    ctx.lineTo(x + w - r, y);
+                    ctx.arcTo(x + w, y, x + w, y + r, r);
+                    ctx.lineTo(x + w, y + h);
+                    ctx.lineTo(x, y + h);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+            });
+
+            // X-axis labels
+            ctx.fillStyle = 'rgba(255,255,255,0.4)';
+            ctx.font = '9px system-ui';
+            ctx.textAlign = 'center';
+            const labelEvery = chartRangeDays <= 7 ? 1 : (chartRangeDays <= 14 ? 2 : 5);
+            days.forEach(function (d, i) {
+                if (i % labelEvery === 0 || i === days.length - 1) {
+                    const x = paddingLeft + i * slot + slot / 2;
+                    const dt = new Date(d.date + 'T00:00:00');
+                    const label = dt.toLocaleDateString('en-US', { month: 'numeric', day: 'numeric' });
+                    ctx.fillText(label, x, cssHeight - 4);
+                }
+            });
+
+            // Y-axis labels
+            ctx.textAlign = 'left';
+            ctx.fillText(String(maxVal), 2, paddingTop + 8);
+            ctx.fillText('0', 2, paddingTop + chartH + 2);
+        }
+
+        function renderHistoryList() {
+            const listEl = document.getElementById('history-list');
+            if (!listEl) return;
+            const sorted = state.history.slice().sort(function (a, b) { return b.date.localeCompare(a.date); }).slice(0, 10);
+            if (sorted.length === 0) {
+                listEl.innerHTML = '<p class="text-xs text-neutral-500 text-center py-4">No activity logged yet.</p>';
+                return;
+            }
+            listEl.innerHTML = sorted.map(function (entry) {
+                const d = new Date(entry.date + 'T00:00:00');
+                const label = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+                let statusIcon = '<span class="text-neutral-600" title="No daily-prayer data">—</span>';
+                if (entry.allCompleted === true) statusIcon = '<span class="text-brand-accent" title="All daily prayers completed">✓</span>';
+                else if (entry.allCompleted === false) statusIcon = '<span class="text-red-400" title="Missed a daily prayer">✕</span>';
+                return '<div class="flex items-center justify-between py-2 border-b border-neutral-800 last:border-0 text-xs">' +
+                    '<span class="text-neutral-400">' + label + '</span>' +
+                    '<span class="text-neutral-200 font-semibold">' + entry.prayersCleared + ' cleared</span>' +
+                    '<span class="w-4 text-center">' + statusIcon + '</span>' +
+                    '</div>';
+            }).join('');
+        }
+
+        // ---------- TOASTS & MODAL (replace alert()/confirm()) ----------
+
+        function showToast(message, type) {
+            type = type || 'info';
+            const container = document.getElementById('toast-container');
+            const colors = {
+                success: 'border-brand-accent text-brand-accent',
+                error: 'border-red-500 text-red-300',
+                info: 'border-neutral-700 text-neutral-200'
+            };
+            const toast = document.createElement('div');
+            toast.className = 'pointer-events-auto max-w-sm w-full sm:w-auto bg-neutral-900 border ' + (colors[type] || colors.info) + ' rounded-lg px-4 py-3 text-xs font-semibold shadow-xl opacity-0 translate-y-2 transition-all duration-300';
+            toast.textContent = message;
+            container.appendChild(toast);
+            requestAnimationFrame(function () {
+                toast.classList.remove('opacity-0', 'translate-y-2');
+            });
+            setTimeout(function () {
+                toast.classList.add('opacity-0');
+                setTimeout(function () { toast.remove(); }, 300);
+            }, 3200);
+        }
+
+        function showConfirm(message) {
+            return new Promise(function (resolve) {
+                const modal = document.getElementById('app-modal');
+                document.getElementById('modal-message').textContent = message;
+                modal.classList.remove('hidden');
+                const confirmBtn = document.getElementById('modal-confirm-btn');
+                const cancelBtn = document.getElementById('modal-cancel-btn');
+                const cleanup = function (result) {
+                    modal.classList.add('hidden');
+                    confirmBtn.onclick = null;
+                    cancelBtn.onclick = null;
+                    resolve(result);
+                };
+                confirmBtn.onclick = function () { cleanup(true); };
+                cancelBtn.onclick = function () { cleanup(false); };
+            });
+        }
+
+        // ---------- BACKUP / RESTORE ----------
+
+        function getBackupString() {
+            return btoa(JSON.stringify(state));
+        }
+
+        function copyBackupString() {
+            navigator.clipboard.writeText(getBackupString()).then(function () {
+                showToast('Backup string copied to clipboard.', 'success');
+            }).catch(function () {
+                showToast('Could not copy automatically — please try the file download instead.', 'error');
+            });
+        }
+
+        function downloadBackupFile() {
+            const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            const todayStr = getLocalDateString(new Date());
+            a.href = url;
+            a.download = 'qaza-tracker-backup-' + todayStr + '.json';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            showToast('Backup file downloaded.', 'success');
+        }
+
+        async function importBackupFile(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const text = await file.text();
+            await applyImportedState(text, false);
+            event.target.value = '';
+        }
+
+        async function importBackup() {
+            const importString = document.getElementById('import-string').value.trim();
+            if (!importString) {
+                showToast('Paste a valid backup string first.', 'error');
+                return;
+            }
+            await applyImportedState(importString, true);
+        }
+
+        async function applyImportedState(raw, isBase64Maybe) {
+            let parsed = null;
+            try {
+                parsed = JSON.parse(raw);
+            } catch (e) {
+                if (isBase64Maybe) {
+                    try { parsed = JSON.parse(atob(raw)); } catch (e2) { parsed = null; }
+                }
+            }
+            if (!parsed || !parsed.qaza || !parsed.initialDebt) {
+                showToast('Invalid or corrupted backup data.', 'error');
+                return;
+            }
+            const confirmed = await showConfirm('This will overwrite your current progress with the backup data. Continue?');
+            if (!confirmed) return;
+
+            state = parsed;
+            migrateState();
+            saveState();
+            showToast('Backup restored successfully.', 'success');
+            setTimeout(function () { location.reload(); }, 800);
+        }
+
+        // ---------- REMINDERS ----------
+
+        function toggleReminders(checkbox) {
+            if (checkbox.checked) {
+                if (!('Notification' in window)) {
+                    showToast('Notifications are not supported in this browser.', 'error');
+                    checkbox.checked = false;
+                    return;
+                }
+                Notification.requestPermission().then(function (permission) {
+                    if (permission === 'granted') {
+                        state.settings.remindersEnabled = true;
+                        saveState();
+                        showToast('Reminders enabled.', 'success');
+                    } else {
+                        checkbox.checked = false;
+                        showToast('Notification permission was not granted.', 'error');
+                    }
+                });
+            } else {
+                state.settings.remindersEnabled = false;
+                saveState();
+            }
+        }
+
+        function setReminderHour(val) {
+            state.settings.reminderHour = parseInt(val);
+            saveState();
+        }
+
+        function checkAndFireReminder() {
+            if (!state.initialized || !state.settings || !state.settings.remindersEnabled) return;
+            if (!('Notification' in window) || Notification.permission !== 'granted') return;
+            const now = new Date();
+            if (now.getHours() < state.settings.reminderHour) return;
+            const todayStr = getLocalDateString(now);
+            if (state.settings.lastReminderDate === todayStr) return;
+            const allDone = PRAYER_KEYS.every(function (k) { return state.today[k] === true; });
+            if (allDone) return;
+            try {
+                new Notification('Qaza & Daily Prayer Tracker', {
+                    body: "You haven't logged all of today's prayers yet.",
+                    icon: 'icon.svg'
+                });
+            } catch (e) {
+                // Notification constructor can fail in some contexts; fail silently.
+            }
+            state.settings.lastReminderDate = todayStr;
+            saveState();
+        }
+
+        // ---------- RESET ----------
+
+        async function resetApplicationData() {
+            const first = await showConfirm('This will erase all progress permanently. Continue?');
+            if (!first) return;
+            const second = await showConfirm('Are you absolutely sure? This cannot be undone.');
+            if (!second) return;
+            localStorage.removeItem('qaza_tracker_state');
+            location.reload();
+        }
+    </script>
+</body>
+</html>
